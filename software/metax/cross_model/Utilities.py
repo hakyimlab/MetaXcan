@@ -203,6 +203,9 @@ def context_from_args(args):
         cutoff = _cutoff(args)
 
         context = ExpressionStreamedContext(metaxcan_manager, snp_covariance_streamer, model_manager, genes, cutoff, args.regularization, args.trimmed_ensemble_id)
+        # Used to read the covariance in parallel
+        context.snp_covariance_path = args.snp_covariance
+        context.skip_row_check = lambda x: _check_in(x, intersection)
         context.check()
     else:
         raise Exceptions.InvalidArguments("Need snp covariance")

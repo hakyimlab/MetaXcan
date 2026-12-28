@@ -10,6 +10,7 @@ from metax import Utilities
 from metax.gwas import Utilities as GWASUtilities
 from metax.cross_model import Utilities as CrossModelUtilities
 from metax.cross_model import JointAnalysis
+from metax.cross_model import ParallelJointAnalysis
 
 from timeit import default_timer as timer
 
@@ -28,22 +29,26 @@ def run(args):
     logging.info("Processing")
 
     reporter.update(0, "%d %% of model's genes processed so far")
-    for i,gene in enumerate(context.get_genes()):
-        if args.MAX_M and i > args.MAX_M-1:
-            logging.info("Early exit")
-            break
+    if args.workers > 1:
+        results = ParallelJointAnalysis.joint_analysis(context, args.workers, throw=args.throw, max_genes=args.MAX_M,
+            report=lambda n: reporter.update(n, "%d %% of model's genes processed so far"))
+    else:
+        for i,gene in enumerate(context.get_genes()):
+            if args.MAX_M and i > args.MAX_M-1:
+                logging.info("Early exit")
+                break
 
-        logging.log(7, "Gene %d/%d: %s", i+1, n_genes, gene)
-        if args.throw:
-            result = JointAnalysis.joint_analysis(context, gene)
-            results.append(result)
-        else:
-            try:
+            logging.log(7, "Gene %d/%d: %s", i+1, n_genes, gene)
+            if args.throw:
                 result = JointAnalysis.joint_analysis(context, gene)
                 results.append(result)
-            except Exception as e:
-                logging.info("Error in gene %s\n%s", gene, traceback.format_exc())
-        reporter.update(i, "%d %% of model's genes processed so far")
+            else:
+                try:
+                    result = JointAnalysis.joint_analysis(context, gene)
+                    results.append(result)
+                except Exception as e:
+                    logging.info("Error in gene %s\n%s", gene, traceback.format_exc())
+            reporter.update(i, "%d %% of model's genes processed so far")
 
     results = JointAnalysis.format_results(results)
     Utilities.ensure_requisite_folders(args.output)
@@ -84,6 +89,7 @@ if __name__ == "__main__":
     parser.add_argument("--throw", action="store_true", help="Throw exception on error", default=False)
     parser.add_argument("--trimmed_ensemble_id", action="store_true", help="Use ensemble ids without version", default=False)
     parser.add_argument("--MAX_M", help="Compute only the first M genes", type=int)
+    parser.add_argument("--workers", help="Number of processes that compute genes in parallel. One more process reads the SNP covariance. Needs --snp_covariance; Linux and macOS only", type=int, default=1)
 
     args = parser.parse_args()
 
